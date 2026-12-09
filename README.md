@@ -373,6 +373,50 @@ mosquitto_pub -h 168.110.214.70 -t gh01/mission/command \
   -m '{"m_id":"M20261023-01","h_id":"GH01","cmd":"INSPECT","trays":[1,2],"crit_lvl":1,"ts":1761200010}'
 ```
 
+### Mode eksperimen perangkat nyata (Jetson ↔ myAGV, pola lorong lurus)
+
+Dipakai untuk pengujian skenario tesis (R1–R4, P1, P2; 30 run per kondisi). Panduan lengkapnya
+ada di repo tesis, `eksperimen_perangkat_nyata/PANDUAN_EKSPERIMEN_PERANGKAT_NYATA.md` dan
+`KONTRAK_MISI_JETSON_MYAGV.md`.
+
+```bash
+ros2 launch rice_vision experiment_mission.launch.py \
+  vision_type:=trt robot_id:=RB01 greenhouse_id:=GH01 \
+  area_map_file:=$HOME/area_map.yaml        # default: config/area_map.yaml
+```
+
+Launch ini memuat `config/params.yaml` lalu menimpanya dengan `config/params_experiment.yaml`:
+
+| Node / parameter | Nilai eksperimen | Alasan |
+|---|---|---|
+| `camera_node.sync_with_scanner` | `true` | foto hanya diambil saat `/scan_phase = FORWARD_SCANNING` (lengan sudah diam) |
+| `sink_bridge_node.mqtt_broker` | `127.0.0.1` | broker edge di Jetson; sink RW612 yang meneruskan ke cloud |
+| `sink_bridge_node.publish_direct_cloud` | `false` | tidak ada jalur pintas di luar sink (data harus lewat sink) |
+| `sink_bridge_node.command_topics_mode` | `strict` | hanya langganan topik perintah dari sink, tidak menerima perintah ganda |
+| `sink_bridge_node.status_qos` | `1` | status misi tidak hilang saat koneksi tidak stabil |
+| `collaboration_agent_node.auto_inspect` | `false` | tray dipicu oleh `agv_mission_bridge_node` saat lengan siap |
+| `collaboration_agent_node.reject_when_busy` | `true` | misi baru saat sibuk → status `REJECTED` (log `REJECT_BUSY`), tidak memotong misi aktif |
+| `collaboration_agent_node.timestamp_ms` | `true` | `ts` dalam milidetik untuk pengukuran t_cmd/t_rep |
+
+Perilaku baru agent: perintah dengan `m_id` + `cmd` sama tetapi `ts` berbeda tetap dianggap
+duplikat (log `DUP_IGNORED`) dan tidak me-restart misi.
+
+`agv_mission_bridge_node` menerjemahkan status agent menjadi goal myAGV per area
+(`/agv/goal_json`), memicu `/mission/trigger_tray` saat `SCAN_READY`, mengirim
+`/agv/area_done_json` setelah hasil tray terbit, dan kembali ke HOME setelah misi selesai.
+Goal tanpa ACK dikirim ulang (payload identik, aman berkat dedup di myAGV). Kegagalan area
+(galat 10/11/12/20/21) → tray ditandai anomali lalu lanjut; galat kritis (22/30/40) → misi ABORT.
+Log JSONL per hari ada di `log_dir` (`agv_YYYY-MM-DD.jsonl`). Sisi myAGV: paket
+`mycobot_280_pi_scanner`, node `agv_executor_node`.
+
+Tata letak `config/area_map.yaml` (ukur di lokasi, lalu bekukan):
+
+```
+HOME x=0 ──► S12 x=1,20 m (area 1 kanan, area 2 kiri) ──► S34 x=2,70 m (area 3 kanan, area 4 kiri)
+```
+
+Uji alur tanpa hardware: `python3 -m pytest -q tests/test_experiment_flow.py`.
+
 ### Simulasi integrasi sebelum ke hardware (`sim/`)
 
 `sim/run_integration_sim.py` menjalankan **Cloud palsu ↔ firmware Sink Node

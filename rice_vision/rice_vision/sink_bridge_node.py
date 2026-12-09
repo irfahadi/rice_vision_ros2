@@ -106,6 +106,14 @@ class SinkBridgeNode(Node):
         self.declare_parameter('topic_result', TOPIC_MISSION_RESULT)
         self.declare_parameter('greenhouse_id', 'GH01')
         self.declare_parameter('publish_direct_cloud', True)
+        # 'compat' = langgan semua kandidat topik command (perilaku lama, cocok mode 1 broker).
+        # 'strict' = hanya <topic_prefix><topic_command> (mis. gh01/agent/mission/command), sehingga
+        #            perintah HANYA diterima lewat Sink Node dan tidak tergandakan oleh langganan
+        #            yang tumpang tindih (Mosquitto 2.x mengirim satu salinan per langganan).
+        self.declare_parameter('command_topics_mode', 'compat')
+        # QoS MQTT untuk mission/status (kontrak lama: 0). Eksperimen memakai 1 agar status
+        # ditahan broker edge selama Wi-Fi lokal sink<->robot terputus.
+        self.declare_parameter('status_qos', 0)
 
         self.declare_parameter('serial_port', '/dev/ttyACM0')    # port hardware Sink Node RW612
         self.declare_parameter('serial_baudrate', 115200)
@@ -144,7 +152,11 @@ class SinkBridgeNode(Node):
             f'+/{cmd_leaf}',
             f'+/agent/{cmd_leaf}',
         ]
+        self.command_topics_mode = str(self.get_parameter('command_topics_mode').value).lower()
+        if self.command_topics_mode == 'strict':
+            candidates = [self.t_cmd]
         self.cmd_sub_topics = list(dict.fromkeys([t for t in candidates if t]))
+        self.status_qos = max(0, min(1, int(self.get_parameter('status_qos').value)))
 
         self.serial_port = str(self.get_parameter('serial_port').value)
         self.serial_baudrate = int(self.get_parameter('serial_baudrate').value)
@@ -386,7 +398,7 @@ class SinkBridgeNode(Node):
                         throttle_duration_sec=10.0)
                     return
                 # Publish ke topic agent (mis. gh01/agent/mission/status)
-                self.mqtt_client.publish(self.t_status, payload_bytes, qos=0)
+                self.mqtt_client.publish(self.t_status, payload_bytes, qos=self.status_qos)
 
                 # Jika direct cloud aktif, kirim juga ke topic cloud (mis. gh01/mission/status dan mission/status)
                 if self.publish_direct_cloud:

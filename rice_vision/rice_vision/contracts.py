@@ -53,6 +53,8 @@ STATUS_COMPLETED = 'COMPLETED'
 STATUS_PAUSED = 'PAUSED'
 STATUS_ABORTED = 'ABORTED'
 STATUS_ERROR = 'ERROR'
+# Misi ditolak karena robot masih menjalankan misi lain (REJECT_BUSY, Tabel 4.5 naskah)
+STATUS_REJECTED = 'REJECTED'
 
 # Label klasifikasi bibit & anomali
 LABEL_BAGUS = 'BAGUS'
@@ -407,4 +409,9 @@ class MissionResult:
 def current_epoch_seconds() -> int:
     """Mengembalikan timestamp detik epoch saat ini."""
     return int(time.time())
+
+
+def current_epoch_millis() -> int:
+    """Mengembalikan timestamp milidetik epoch saat ini (dipakai saat pengukuran latensi)."""
+    return int(time.time() * 1000)
 

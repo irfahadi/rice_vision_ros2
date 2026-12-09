@@ -57,9 +57,11 @@ from rice_vision.contracts import (
     STATUS_IDLE,
     STATUS_IN_PROGRESS,
     STATUS_PAUSED,
+    STATUS_REJECTED,
     MissionCommand,
     MissionResult,
     MissionStatus,
+    current_epoch_millis,
     current_epoch_seconds,
 )
 
@@ -141,6 +143,12 @@ class CollaborationAgentNode(Node):
         self.declare_parameter('battery_initial', 84)
         self.declare_parameter('simulate_battery_drain', True)
         self.declare_parameter('min_samples_for_finish', 0)
+        # REJECT_BUSY: tolak misi ber-m_id lain selama misi aktif (perilaku naskah Tabel 4.5).
+        # false = perilaku lama (misi baru menggantikan misi aktif).
+        self.declare_parameter('reject_when_busy', True)
+        # true = field ts pada mission/status & mission/result dalam milidetik epoch
+        # (dibutuhkan bila latensi ingin dihitung dari payload; backend menerima keduanya).
+        self.declare_parameter('timestamp_ms', False)
 
         self.robot_id = str(self.get_parameter('robot_id').value)
         self.greenhouse_id = str(self.get_parameter('greenhouse_id').value)
@@ -152,6 +160,8 @@ class CollaborationAgentNode(Node):
         self.battery_lvl = int(self.get_parameter('battery_initial').value)
         self.sim_bat = bool(self.get_parameter('simulate_battery_drain').value)
         self.min_samples_for_finish = int(self.get_parameter('min_samples_for_finish').value)
+        self.reject_when_busy = bool(self.get_parameter('reject_when_busy').value)
+        self.timestamp_ms = bool(self.get_parameter('timestamp_ms').value)
 
         # Batasi status_interval dalam batas kontrak (2.0 - 5.0 s)
         if self.status_interval < 2.0 or self.status_interval > 5.0:
@@ -177,7 +187,7 @@ class CollaborationAgentNode(Node):
         self.tray_started_at = 0.0
         self.tray_samples: List[Tuple[str, float, int]] = []
 
-        self._recent_commands: Deque[Tuple[str, str, int]] = deque(maxlen=COMMAND_DEDUP_HISTORY)
+        self._recent_commands: Deque[Tuple] = deque(maxlen=COMMAND_DEDUP_HISTORY)
         self.latest_detections: Optional[Any] = None
         self.last_detection_time = 0.0
 
@@ -275,13 +285,28 @@ class CollaborationAgentNode(Node):
 
     def _process_command(self, cmd: MissionCommand):
         action = cmd.cmd.upper()
-        key = (cmd.m_id, action, int(cmd.ts))
-        if key in self._recent_commands:
+        starts = action in (CMD_INSPECT, CMD_START)
+        # INSPECT/START diidentifikasi oleh m_id saja: pengiriman ulang dengan ts berbeda
+        # tidak boleh me-restart misi (robot akan mengulang area dan seq hasil di-reset,
+        # sehingga duplikasi eksekusi tersembunyi di balik idemp_key yang sama di DB).
+        key = (cmd.m_id, action) if starts else (cmd.m_id, action, int(cmd.ts))
+        same_mission_again = starts and cmd.m_id == self.mission_id and self.state in (
+            STATUS_IN_PROGRESS, STATUS_PAUSED, STATUS_COMPLETED, STATUS_ABORTED)
+        if key in self._recent_commands or same_mission_again:
             self.get_logger().info(
-                f'Duplikat command diabaikan: {action} m_id={cmd.m_id} ts={cmd.ts}'
+                f'DUP_IGNORED: Duplikat command diabaikan: {action} m_id={cmd.m_id} ts={cmd.ts}'
             )
             return
         self._recent_commands.append(key)
+
+        if (starts and self.reject_when_busy and self.mission_id
+                and cmd.m_id != self.mission_id
+                and self.state in (STATUS_IN_PROGRESS, STATUS_PAUSED)):
+            self.get_logger().warn(
+                f'REJECT_BUSY: misi {cmd.m_id} ditolak, robot masih menjalankan {self.mission_id}'
+            )
+            self._publish_status_for(cmd.m_id, STATUS_REJECTED)
+            return
 
         self.get_logger().info(
             f'Collaboration Agent memproses perintah: {action} untuk misi {cmd.m_id}'
@@ -376,6 +401,9 @@ class CollaborationAgentNode(Node):
                 self.battery_lvl -= 1  # Simulasi penurunan baterai perlahan
             self.publish_status()
 
+    def _ts(self) -> int:
+        return current_epoch_millis() if self.timestamp_ms else current_epoch_seconds()
+
     def publish_status(self):
         self.status_seq += 1
 
@@ -387,8 +415,29 @@ class CollaborationAgentNode(Node):
             pct=int(self.progress_pct),
             bat=int(min(max(self.battery_lvl, 0), 100)),
             seq=int(self.status_seq),
-            ts=current_epoch_seconds(),
+            ts=self._ts(),
         )
+        self._emit_status(status)
+
+    def _publish_status_for(self, m_id: str, st: str):
+        """Status tunggal untuk misi yang BUKAN misi aktif (mis. REJECTED).
+
+        seq=1 milik m_id itu sendiri, sehingga idemp_key backend (m/r/st/seq) tidak
+        bertabrakan dengan status misi aktif dan state misi aktif tidak berubah.
+        """
+        status = MissionStatus(
+            m_id=m_id,
+            r_id=self.robot_id,
+            st=st,
+            cur_tray=0,
+            pct=0,
+            bat=int(min(max(self.battery_lvl, 0), 100)),
+            seq=1,
+            ts=self._ts(),
+        )
+        self._emit_status(status)
+
+    def _emit_status(self, status: MissionStatus):
 
         try:
             json_str = status.to_json()
@@ -493,7 +542,7 @@ class CollaborationAgentNode(Node):
             conf=conf,
             anom=anom,
             seq=self.result_seq,
-            ts=current_epoch_seconds(),
+            ts=self._ts(),
         )
 
         try:
