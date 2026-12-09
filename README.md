@@ -439,6 +439,15 @@ file, TensorRT di Jetson, WiFi/broker produksi, dan **akurasi model** (gambar
 sintetis bukan foto bibit; uji akurasi dengan foto/video tray asli via
 `video_source`).
 
+Simulator sink mendukung mode 2 broker: tambahkan `-Dsim.edge_broker=tcp://127.0.0.1:1884`
+saat menjalankan `SinkNodeSim` (lihat `sim/rw612_sink/build.sh`).
+
+> Catatan (Desember 2026): firmware terbaru me-relay status/result agent ke cloud dalam mode
+> 1 broker, sementara `sink_bridge_node` default juga `publish_direct_cloud: true`, sehingga
+> skenario 1, 3, 4, dan 5 `run_integration_sim.py` melaporkan result ganda. Kegagalan yang sama
+> juga muncul di commit sebelum mode eksperimen, jadi bukan regresi. Untuk eksperimen, pakai
+> `params_experiment.yaml` (`publish_direct_cloud: false`).
+
 Unit test cepat (tanpa broker/ROS): `python3 -m pytest tests`.
 
 ## Troubleshooting
