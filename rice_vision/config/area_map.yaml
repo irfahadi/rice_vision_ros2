@@ -1,16 +1,18 @@
 # Peta area screenhouse -> stasiun lorong + sisi pindai lengan
-# (KONTRAK_MISI_JETSON_MYAGV.md §1, repo tesis). Satuan meter, x diukur dari HOME
+# (KONTRAK_MISI_JETSON_MYAGV.md §1, repo tesis). Satuan meter, x diukur dari titik awal
 # sepanjang garis lurus lorong tengah, positif ke arah maju.
 #
 #        KIRI :  AREA 2  |  AREA 4
-#  HOME ●══════ S12 ═════╪═══ S34 ══►  (+x)
+# START ●══════ S12 ═════╪═══ S34 ══►  (+x)
 #       KANAN :  AREA 1  |  AREA 3
 #
+# START = titik awal tempat operator meletakkan robot sebelum tiap run (tandai di lantai).
+# Robot tidak kembali sendiri ke START setelah misi.
 # UKUR DI LOKASI dengan meteran sebelum eksperimen, lalu bekukan selama 600 run.
 stations:
-  0: {name: HOME, x_m: 0.00}
-  1: {name: S12,  x_m: 1.20}   # HOME -> tengah sisi area 1 & 2
-  2: {name: S34,  x_m: 2.70}   # HOME -> tengah sisi area 3 & 4
+  0: {name: START, x_m: 0.00}
+  1: {name: S12,  x_m: 1.20}   # START -> tengah sisi area 1 & 2
+  2: {name: S34,  x_m: 2.70}   # START -> tengah sisi area 3 & 4
 areas:
   1: {station: 1, side: RIGHT}
   2: {station: 1, side: LEFT}

@@ -408,7 +408,10 @@ duplikat (log `DUP_IGNORED`) dan tidak me-restart misi.
 
 `agv_mission_bridge_node` menerjemahkan status agent menjadi goal myAGV per area
 (`/agv/goal_json`), memicu `/mission/trigger_tray` saat `SCAN_READY`, mengirim
-`/agv/area_done_json` setelah hasil tray terbit, dan kembali ke HOME setelah misi selesai.
+`/agv/area_done_json` setelah hasil tray terbit. Robot **tidak** kembali sendiri ke titik awal:
+misi selesai di stasiun terakhir dengan lengan STOW, dan operator memindahkan robot ke titik awal
+sebelum run berikutnya. Goal pertama tiap misi membawa `"reset_origin": true` sehingga myAGV
+menjadikan posisinya saat itu x = 0 (`reset_origin_on_start`, `home_after_mission: false`).
 Goal tanpa ACK dikirim ulang (payload identik, aman berkat dedup di myAGV). Kegagalan area
 (galat 10/11/12/20/21) → tray ditandai anomali lalu lanjut; galat kritis (22/30/40) → misi ABORT.
 Log JSONL per hari ada di `log_dir` (`agv_YYYY-MM-DD.jsonl`). Sisi myAGV: paket
@@ -417,7 +420,7 @@ Log JSONL per hari ada di `log_dir` (`agv_YYYY-MM-DD.jsonl`). Sisi myAGV: paket
 Tata letak `config/area_map.yaml` (ukur di lokasi, lalu bekukan):
 
 ```
-HOME x=0 ──► S12 x=1,20 m (area 1 kanan, area 2 kiri) ──► S34 x=2,70 m (area 3 kanan, area 4 kiri)
+titik awal x=0 ──► S12 x=1,20 m (area 1 kanan, area 2 kiri) ──► S34 x=2,70 m (area 3 kanan, area 4 kiri)  [selesai]
 ```
 
 Uji alur tanpa hardware: `python3 -m pytest -q tests/test_experiment_flow.py`.

@@ -1,8 +1,9 @@
 """Uji perilaku eksperimen (Tabel 4.8 naskah) memakai shim ROS (sim/fake_ros):
 
 * agent: DUP_IGNORED untuk m_id sama (ts sama atau beda), REJECT_BUSY untuk m_id lain;
-* adapter myAGV: pola lorong lurus HOME -> S12 (kanan=area 1, kiri=area 2) -> S34
-  (kanan=area 3, kiri=area 4) -> HOME, dengan myAGV tiruan yang menjawab kontrak JSON.
+* adapter myAGV: pola lorong lurus titik awal -> S12 (kanan=area 1, kiri=area 2) -> S34
+  (kanan=area 3, kiri=area 4), selesai di S34 (tanpa kembali; operator memindahkan robot),
+  dengan myAGV tiruan yang menjawab kontrak JSON.
 
 Jalankan: python3 -m pytest tests/test_experiment_flow.py
 """
@@ -62,6 +63,8 @@ class FakeAgv:
             self.send(g, 'DUPLICATE')
             return
         self.seen[key] = g
+        if g.get('reset_origin') and self.active is None:
+            self.x = 0.0                     # titik awal = posisi robot yang diletakkan operator
         self.send(g, 'ACCEPTED')
         moved = abs(self.x - g['target_x_m']) > 0.03
         if moved:
@@ -210,12 +213,15 @@ class TestStraightAisleMission(unittest.TestCase):
         self.assertEqual(r.statuses[-1].st, 'COMPLETED')
 
         arrived = [(a, moved, x, arm) for _, a, st, moved, x, arm in r.agv.log if st == 'ARRIVED']
-        # area 1: maju ke S12; area 2: diam; area 3: maju ke S34; area 4: diam; HOME: kembali
+        # area 1: maju ke S12; area 2: diam; area 3: maju ke S34; area 4: diam; tidak kembali
+        r.pump(0.5)
         self.assertEqual([(a, moved, x) for a, moved, x, _ in arrived],
-                         [(1, True, 1.2), (2, False, 1.2), (3, True, 2.7), (4, False, 2.7), (0, True, 0.0)])
+                         [(1, True, 1.2), (2, False, 1.2), (3, True, 2.7), (4, False, 2.7)])
+        self.assertEqual(sorted(g['area_id'] for g in r.agv.seen.values()), [1, 2, 3, 4])  # tak ada goal area 0
+        self.assertEqual([g['seq'] for g in r.agv.seen.values() if g.get('reset_origin')], [1])
         scan = [(a, arm) for _, a, st, _, _, arm in r.agv.log if st == 'SCAN_READY']
         self.assertEqual(scan, [(1, 'RIGHT'), (2, 'LEFT'), (3, 'RIGHT'), (4, 'LEFT')])
-        self.assertEqual(r.agv.x, 0.0)
+        self.assertEqual(r.agv.x, 2.7)                 # robot diam di stasiun terakhir
         self.assertEqual(r.agv.arm, 'STOW')
 
     def test_partial_missions_p2(self):
@@ -226,7 +232,21 @@ class TestStraightAisleMission(unittest.TestCase):
                 r.inspect_current_area()
             stations = [x for _, a, st, moved, x, _ in r.agv.log if st == 'ARRIVED' and moved and a]
             self.assertEqual(max(stations), last_x)
-            self.assertEqual(r.agv.x, 0.0)
+            self.assertEqual(r.agv.x, last_x)          # tidak kembali ke titik awal
+
+    def test_next_run_starts_from_where_operator_placed_robot(self):
+        r = Rig()
+        r.send('M1')
+        for _ in range(4):
+            r.inspect_current_area()
+        self.assertEqual(r.agv.x, 2.7)
+        r.agv.x = 2.7  # operator mengangkat robot ke titik awal; goal pertama misi baru me-reset x
+        r.send('M2', trays=(1,))
+        r.inspect_current_area()
+        first = [g for g in r.agv.seen.values() if g['m_id'] == 'M2'][0]
+        self.assertTrue(first['reset_origin'])
+        arrived = [(a, moved, x) for seq, a, st, moved, x, _ in r.agv.log if st == 'ARRIVED'][-1]
+        self.assertEqual(arrived, (1, True, 1.2))
 
     def test_goal_resent_with_same_seq_when_no_ack(self):
         r = Rig(ignore_first=1)

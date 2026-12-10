@@ -31,8 +31,8 @@ agv_mission_bridge_node:
     ack_timeout_s: 2.0
     max_goal_retries: 3
     max_speed_mps: 0.15
-    home_speed_mps: 0.10
     nav_timeout_s: 60.0
     sweep_points: 1
-    home_after_mission: true
+    home_after_mission: false        # robot tidak kembali; operator memindahkan ke titik awal tiap run
+    reset_origin_on_start: true      # goal pertama: x = 0 di posisi robot saat misi dimulai
     bridge_battery: true

@@ -1,9 +1,11 @@
 """Adapter misi Jetson -> myAGV (kontrak KONTRAK_MISI_JETSON_MYAGV.md, repo tesis).
 
 Pola gerak screenhouse 4 area:
-  HOME --maju lurus--> S12 (tengah area 1 & 2): lengan pindai KANAN (area 1) lalu KIRI (area 2)
-       --maju lurus--> S34 (tengah area 3 & 4): KANAN (area 3) lalu KIRI (area 4)
-       --mundur lurus--> HOME
+  titik awal --maju lurus--> S12 (tengah area 1 & 2): lengan pindai KANAN (area 1) lalu KIRI (area 2)
+             --maju lurus--> S34 (tengah area 3 & 4): KANAN (area 3) lalu KIRI (area 4)
+  Misi selesai di stasiun terakhir dengan lengan STOW. Robot TIDAK kembali sendiri: operator
+  memindahkannya ke titik awal sebelum run berikutnya. Goal pertama setiap misi membawa
+  reset_origin=true sehingga myAGV menjadikan posisinya saat itu x = 0.
 
 Adapter menerjemahkan setiap area dari Collaboration Agent menjadi satu goal myAGV
 (posisi sepanjang lorong `target_x_m` + pose lengan `arm_side`) dan memicu inspeksi
@@ -45,11 +47,11 @@ except ImportError:  # pragma: no cover
 TERMINAL_MISSION = ('COMPLETED', 'ABORTED', 'FAILED', 'ERROR')
 # Galat yang ditutup sebagai anomali area lalu misi lanjut (kontrak §5.5 / §6.3)
 AREA_ERRORS = (10, 11, 12, 20, 21, 50)
-# Galat yang menghentikan misi tanpa kembali ke HOME otomatis
+# Galat yang menghentikan misi (robot dibiarkan di tempat, operator menangani)
 CRITICAL_ERRORS = (22, 30, 40)
 
 DEFAULT_AREA_MAP = {
-    'stations': {0: {'name': 'HOME', 'x_m': 0.0}, 1: {'name': 'S12', 'x_m': 1.20},
+    'stations': {0: {'name': 'START', 'x_m': 0.0}, 1: {'name': 'S12', 'x_m': 1.20},
                  2: {'name': 'S34', 'x_m': 2.70}},
     'areas': {1: {'station': 1, 'side': 'RIGHT'}, 2: {'station': 1, 'side': 'LEFT'},
               3: {'station': 2, 'side': 'RIGHT'}, 4: {'station': 2, 'side': 'LEFT'}},
@@ -69,7 +71,7 @@ def load_area_map(path: str) -> Dict:
     areas = {int(k): {'station': int(v['station']), 'side': str(v['side']).upper()}
              for k, v in raw.get('areas', {}).items()}
     if 0 not in stations:
-        stations[0] = {'name': 'HOME', 'x_m': 0.0}
+        stations[0] = {'name': 'START', 'x_m': 0.0}
     for a, spec in areas.items():
         if spec['station'] not in stations:
             raise ValueError(f'area {a} menunjuk stasiun {spec["station"]} yang tidak ada')
@@ -88,7 +90,11 @@ class AgvMissionBridgeNode(Node):
         self.declare_parameter('home_speed_mps', 0.10)
         self.declare_parameter('nav_timeout_s', 60.0)
         self.declare_parameter('sweep_points', 1)
-        self.declare_parameter('home_after_mission', True)
+        # false (bawaan): robot berhenti di stasiun terakhir; operator memindahkannya ke titik awal.
+        # true hanya untuk uji manual: setelah misi tuntas kirim goal area 0 (titik awal, lengan STOW).
+        self.declare_parameter('home_after_mission', False)
+        # goal pertama tiap misi membawa reset_origin=true (titik awal = posisi robot saat misi dimulai)
+        self.declare_parameter('reset_origin_on_start', True)
         self.declare_parameter('bridge_battery', True)
         self.declare_parameter('log_dir', os.path.expanduser('~/expkit_logs'))
 
@@ -104,6 +110,7 @@ class AgvMissionBridgeNode(Node):
         self.nav_timeout = float(self.get_parameter('nav_timeout_s').value)
         self.sweep_points = max(1, int(self.get_parameter('sweep_points').value))
         self.home_after = bool(self.get_parameter('home_after_mission').value)
+        self.reset_origin_on_start = bool(self.get_parameter('reset_origin_on_start').value)
         self.bridge_battery = bool(self.get_parameter('bridge_battery').value)
         log_dir = str(self.get_parameter('log_dir').value)
         self._log_file = None
@@ -176,7 +183,7 @@ class AgvMissionBridgeNode(Node):
         self.pending_area = None
         self.home_requested = False
         self.mission_terminal = False
-        self.get_logger().info(f'Misi baru {m_id}: robot mulai dari HOME')
+        self.get_logger().info(f'Misi baru {m_id}: robot mulai dari titik awal (diletakkan operator)')
         self._log('mission_start')
 
     def _goal_active(self) -> bool:
@@ -208,6 +215,8 @@ class AgvMissionBridgeNode(Node):
             'max_speed_mps': float(speed), 'nav_timeout_s': float(self.nav_timeout),
             'crit_lvl': 1, 'stamp_ms': int(self._now() * 1000),
         }
+        if self.seq == 1 and self.reset_origin_on_start:
+            body['reset_origin'] = True
         self.goal = {'area_id': area_id, 'seq': self.seq, 'body': body, 'sent_at': self._now(),
                      'retries': 0, 'acked': False, 'state': 'SENT', 'triggered': False,
                      'x': float(x)}
@@ -227,6 +236,11 @@ class AgvMissionBridgeNode(Node):
         elif self.mission_terminal and self.home_after and not self.home_requested:
             self.home_requested = True
             self._send_goal(0)
+        elif self.mission_terminal and not self.home_requested:
+            self.home_requested = True   # tandai sekali saja
+            self.get_logger().info(f'Misi {self.m_id} selesai; robot diam di x={self.last_station_x:.2f} m. '
+                                   'Pindahkan ke titik awal sebelum run berikutnya.')
+            self._log('mission_finished', x_m=self.last_station_x)
 
     # ------------------------------------------------------- agent callbacks
     def _on_status_msg(self, msg):
@@ -318,7 +332,7 @@ class AgvMissionBridgeNode(Node):
             g['state'] = state
             if g['area_id'] == 0 and state == 'DONE':
                 self.last_station_x = 0.0
-                self.get_logger().info(f'Robot kembali di HOME (misi {self.m_id} tuntas)')
+                self.get_logger().info(f'Robot kembali di titik awal (misi {self.m_id} tuntas)')
                 self._log('home_reached')
             self._advance()
             return
