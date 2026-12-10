@@ -398,6 +398,11 @@ Launch ini memuat `config/params.yaml` lalu menimpanya dengan `config/params_exp
 | `collaboration_agent_node.reject_when_busy` | `true` | misi baru saat sibuk → status `REJECTED` (log `REJECT_BUSY`), tidak memotong misi aktif |
 | `collaboration_agent_node.timestamp_ms` | `true` | `ts` dalam milidetik untuk pengukuran t_cmd/t_rep |
 
+Skenario P1 (tanpa misi robot): perintah `cmd = "PING"` (`trays: []`) **tidak** memulai misi dan
+tidak menggerakkan myAGV. Agent hanya menjawab satu status `IDLE` (seq 1) untuk m_id probe itu,
+atau `REJECTED` bila sedang menjalankan misi (log `PING m_id=... -> IDLE`). Probe ini dipakai untuk
+mengukur t_cmd, t_rep, dan SRAM sink saat robot menganggur.
+
 Perilaku baru agent: perintah dengan `m_id` + `cmd` sama tetapi `ts` berbeda tetap dianggap
 duplikat (log `DUP_IGNORED`) dan tidak me-restart misi.
 

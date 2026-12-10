@@ -118,8 +118,8 @@ class Rig:
     def pump(self, t=0.1):
         rclpy.spin_for(t)
 
-    def send(self, m_id, trays=(1, 2, 3, 4), ts=1761200010):
-        self.cmd_pub.publish(MissionCommand(m_id=m_id, h_id='GH01', cmd='INSPECT',
+    def send(self, m_id, trays=(1, 2, 3, 4), ts=1761200010, cmd='INSPECT'):
+        self.cmd_pub.publish(MissionCommand(m_id=m_id, h_id='GH01', cmd=cmd,
                                             trays=list(trays), crit_lvl=1, ts=ts))
         self.pump()
 
@@ -170,6 +170,33 @@ class TestAgentProtocol(unittest.TestCase):
         r = Rig(agent_params={'timestamp_ms': True})
         r.send('MA')
         self.assertGreater(r.statuses[-1].ts, 10 ** 12)
+
+
+class TestP1Ping(unittest.TestCase):
+    """P1 naskah: latensi perintah/pelaporan & SRAM saat robot BELUM menjalankan misi."""
+
+    def test_ping_when_idle_answers_idle_without_mission_or_motion(self):
+        r = Rig()
+        for k in range(1, 4):
+            r.send(f'P-{k:02d}', trays=(), ts=1761200010 + k, cmd='PING')
+        r.pump(0.3)
+        self.assertEqual([(s.m_id, s.st, s.seq) for s in r.statuses],
+                         [('P-01', 'IDLE', 1), ('P-02', 'IDLE', 1), ('P-03', 'IDLE', 1)])
+        self.assertEqual(r.agent.state, 'IDLE')
+        self.assertFalse(r.agent.mission_id)
+        self.assertEqual((r.agv.seen, r.agv.log), ({}, []))   # myAGV tidak menerima goal
+        self.assertEqual(r.triggers, [])
+        self.assertEqual(r.results, [])
+
+    def test_ping_during_mission_is_rejected_and_mission_untouched(self):
+        r = Rig()
+        r.send('MA')
+        seq_before = r.agent.status_seq
+        r.send('P-01', trays=(), cmd='PING')
+        ping = [s for s in r.statuses if s.m_id == 'P-01']
+        self.assertEqual([(s.st, s.seq) for s in ping], [('REJECTED', 1)])
+        self.assertEqual((r.agent.mission_id, r.agent.state, r.agent.status_seq),
+                         ('MA', 'IN_PROGRESS', seq_before))
 
 
 class TestStraightAisleMission(unittest.TestCase):

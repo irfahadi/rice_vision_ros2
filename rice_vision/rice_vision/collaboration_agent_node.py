@@ -45,6 +45,7 @@ from rice_vision.contracts import (
     ANOMALY_NORMAL,
     CMD_ABORT,
     CMD_INSPECT,
+    CMD_PING,
     CMD_PAUSE,
     CMD_RESUME,
     CMD_START,
@@ -299,6 +300,10 @@ class CollaborationAgentNode(Node):
             return
         self._recent_commands.append(key)
 
+        if action == CMD_PING:
+            self._answer_ping(cmd)
+            return
+
         if (starts and self.reject_when_busy and self.mission_id
                 and cmd.m_id != self.mission_id
                 and self.state in (STATUS_IN_PROGRESS, STATUS_PAUSED)):
@@ -349,6 +354,19 @@ class CollaborationAgentNode(Node):
 
         else:
             self.get_logger().warn(f'Perintah tidak dikenal: {action}')
+
+    def _answer_ping(self, cmd: MissionCommand):
+        """P1: ukur jalur perintah & pelaporan tanpa misi robot.
+
+        Tidak mengubah state misi, seq misi aktif, maupun gerak robot. Jawaban memakai
+        m_id probe dengan seq=1 sehingga idemp_key-nya unik per probe.
+        """
+        busy = self.state in (STATUS_IN_PROGRESS, STATUS_PAUSED)
+        st = STATUS_REJECTED if busy else STATUS_IDLE
+        self.get_logger().info(
+            f'PING m_id={cmd.m_id} -> {st}' + (f' (misi aktif {self.mission_id})' if busy else '')
+        )
+        self._publish_status_for(cmd.m_id, st)
 
     def _start_mission(self, cmd: MissionCommand):
         if self.state in (STATUS_IN_PROGRESS, STATUS_PAUSED) and cmd.m_id != self.mission_id:

@@ -45,6 +45,10 @@ CMD_STOP = 'STOP'
 CMD_PAUSE = 'PAUSE'
 CMD_RESUME = 'RESUME'
 CMD_ABORT = 'ABORT'
+# Probe komunikasi tanpa misi (skenario P1 naskah): agent tidak memulai misi dan robot
+# tidak bergerak; agent hanya menjawab satu status untuk m_id probe itu
+# (IDLE bila robot menganggur, REJECTED bila sedang menjalankan misi).
+CMD_PING = 'PING'
 
 # Status baku agen kolaborasi
 STATUS_IDLE = 'IDLE'
