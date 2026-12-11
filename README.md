@@ -423,6 +423,11 @@ Tata letak `config/area_map.yaml` (ukur di lokasi, lalu bekukan):
 titik awal x=0 ──► S12 x=1,20 m (area 1 kanan, area 2 kiri) ──► S34 x=2,70 m (area 3 kanan, area 4 kiri)  [selesai]
 ```
 
+Autostart saat Jetson dinyalakan (robot bergerak, tanpa SSH/terminal): lihat
+[`deploy/jetson/README.md`](deploy/jetson/README.md). `sink_bridge_node` menerbitkan sinyal retained
+`gh01/agent/online` (`{"ready": true}` saat agent siap menerima perintah; Last Will `ready: false`),
+yang ditunggu `expkit.py` sebelum setiap run.
+
 Uji alur tanpa hardware: `python3 -m pytest -q tests/test_experiment_flow.py`.
 
 ### Simulasi integrasi sebelum ke hardware (`sim/`)

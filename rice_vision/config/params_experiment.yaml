@@ -15,6 +15,7 @@ sink_bridge_node:
     publish_direct_cloud: false      # semua pesan WAJIB lewat Sink Node
     command_topics_mode: "strict"    # hanya gh01/agent/mission/command
     status_qos: 1                    # status ditahan broker edge saat Wi-Fi lokal putus
+    ready_topic: "gh01/agent/online" # retained {"ready":true} saat agent siap; laptop menunggu ini
 
 collaboration_agent_node:
   ros__parameters:
