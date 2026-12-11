@@ -87,7 +87,7 @@ sink_bridge_node:
   ros__parameters:
     transport: "mqtt"                # "mqtt" atau "serial"
     # Konfigurasi MQTT (Sink Node NPA-VEE-RW612 / Broker SmartGreenhouse)
-    mqtt_broker: "168.110.214.70"
+    mqtt_broker: "10.126.28.1"
     mqtt_port: 1883
     mqtt_client_id: "rice_vision_collab_agent"   # harus unik (Sink Node memakai "clientku")
     mqtt_username: ""
