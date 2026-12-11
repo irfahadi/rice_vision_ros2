@@ -88,6 +88,23 @@ Setelah mengubah kode Python: `colcon build --symlink-install` (venv aktif), lal
 - menunggu `gh01/agent/online` = `ready: true` sebelum setiap run (`agent_ready_timeout_s`, default
   180 s). Bila tidak siap, run **dibatalkan sebelum perintah pertama** sehingga tidak ada data rusak.
 
+## Uji P2 tanpa myAGV/myCobot (P2-SIM)
+
+Executor misi yang asli (`agv_executor_node`, paket `mycobot_280_pi_scanner`) dijalankan di Jetson dengan
+lengan dan basis **simulasi**: 0,15 m/s, lengan 2 s gerak + 1 s settle. Kamera dan deteksi tetap memakai frame sungguhan.
+
+1. Sekali saja di Jetson:
+   ```bash
+   cd ~/ros2_ws/src && git clone https://github.com/irfahadi/mycobot_280_pi_scanner && cd .. && colcon build --packages-select mycobot_280_pi_scanner rice_vision
+   ```
+2. Tambahkan `agv_sim:=true` ke `RV_LAUNCH_ARGS` di `/etc/default/rice-vision` (`sudo nano`), lalu jalankan
+   `sudo systemctl restart rice-vision`. Script start otomatis melewati penantian eth0 dan CycloneDDS.
+3. Di laptop: `python3 expkit.py run -c expkit.json -s P2-SIM --runs 1`.
+4. Untuk memantau gerak tiruan: `ros2 topic echo /agv/feedback_json`.
+
+Hasil P2-SIM disimpan terpisah dari P2. Jangan digabung dengan data perangkat nyata.
+Setelah selesai, hapus `agv_sim:=true` lalu restart service.
+
 ## Masalah umum
 
 | Log `journalctl -u rice-vision` | Penyebab | Perbaikan |

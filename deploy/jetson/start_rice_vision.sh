@@ -21,6 +21,12 @@ if [ -n "${RV_EDGE_PORT:-}" ]; then
     wait_for "broker edge 127.0.0.1:$RV_EDGE_PORT" bash -c "exec 3<>/dev/tcp/127.0.0.1/$RV_EDGE_PORT" || true
 fi
 IFACE_OK=true
+case " ${RV_LAUNCH_ARGS:-} " in
+  *" agv_sim:=true "*)
+    # myAGV/myCobot disimulasikan di Jetson ini: DDS lokal saja, kabel eth0 tidak diperlukan
+    log "agv_sim:=true -> executor myAGV simulasi di Jetson; tunggu eth0 dan CYCLONEDDS_URI dilewati"
+    RV_WAIT_IFACE=""; unset CYCLONEDDS_URI ;;
+esac
 if [ -n "${RV_WAIT_IFACE:-}" ]; then
     wait_for "antarmuka $RV_WAIT_IFACE" bash -c "ip -4 addr show $RV_WAIT_IFACE | grep -q inet" || IFACE_OK=false
 fi
