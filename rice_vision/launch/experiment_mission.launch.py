@@ -6,16 +6,37 @@ di repo tesis.
 
   ros2 launch rice_vision experiment_mission.launch.py
   ros2 launch rice_vision experiment_mission.launch.py vision_type:=onnx area_map_file:=/path/area_map.yaml
+  # myAGV + myCobot belum dipakai: executor simulasi (paket mycobot_280_pi_scanner) jalan di Jetson ini
+  ros2 launch rice_vision experiment_mission.launch.py agv_sim:=true
 """
 
 import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch.actions import DeclareLaunchArgument, LogInfo, OpaqueFunction
 from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
+
+
+def _agv_sim(context, *args, **kwargs):
+    """agv_sim:=true -> agv_executor_node mode simulasi (lengan + basis) di mesin yang sama."""
+    if LaunchConfiguration('agv_sim').perform(context).lower() not in ('true', '1', 'yes'):
+        return []
+    try:
+        share = get_package_share_directory('mycobot_280_pi_scanner')
+    except Exception:  # PackageNotFoundError
+        return [LogInfo(msg='[agv_sim] paket mycobot_280_pi_scanner belum di-build di workspace ini: '
+                            'clone ke ~/ros2_ws/src lalu colcon build. Executor simulasi TIDAK jalan.')]
+    cfg = os.path.join(share, 'config', 'agv_executor.yaml')
+    return [
+        LogInfo(msg='[agv_sim] myAGV + myCobot DISIMULASIKAN di Jetson (arm_mode=sim, base_mode=sim)'),
+        Node(package='mycobot_280_pi_scanner', executable='agv_executor_node', name='agv_executor_node',
+             output='screen',
+             parameters=[cfg, {'arm_mode': 'sim', 'base_mode': 'sim',
+                               'robot_id': LaunchConfiguration('robot_id')}]),
+    ]
 
 
 def generate_launch_description():
@@ -38,6 +59,9 @@ def generate_launch_description():
         DeclareLaunchArgument('area_map_file', default_value=default_map),
         DeclareLaunchArgument('robot_id', default_value='RB01'),
         DeclareLaunchArgument('greenhouse_id', default_value='GH01'),
+        DeclareLaunchArgument('agv_sim', default_value='false',
+                              description='true = executor myAGV/myCobot simulasi di mesin ini'),
+        OpaqueFunction(function=_agv_sim),
 
         Node(package='rice_vision', executable='camera_node', name='camera_node', output='screen',
              parameters=params + [{'camera_id': LaunchConfiguration('camera_id')}]),
