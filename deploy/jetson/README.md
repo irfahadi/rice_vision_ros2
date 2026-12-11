@@ -28,6 +28,7 @@ Layanan otomatis dijalankan ulang 5 s setelah crash (`Restart=always`).
 | `rice-vision.service.in` | `/etc/systemd/system/rice-vision.service` | layanan systemd |
 | `start_rice_vision.sh` | `/usr/local/bin/rice-vision-start` | source ROS + venv + workspace, tunggu broker & eth0, lalu `ros2 launch` |
 | `rice-vision.env` | `/etc/default/rice-vision` | konfigurasi: workspace, venv, ROS_DOMAIN_ID, CycloneDDS, argumen launch |
+| `cyclonedds-lan.xml` | `~/cyclonedds-lan.xml` (bila belum ada) | DDS ROS 2 diikat ke kabel LAN myAGV (eth0) |
 | `mosquitto-edge.conf` | `/etc/mosquitto/conf.d/edge.conf` | broker edge (sama dengan repo tesis) |
 | `99-wifi-powersave-off.conf` | `/etc/NetworkManager/conf.d/` | hemat daya Wi-Fi mati |
 | `cek_siap.sh` | — | cek layanan, powersave, dan sinyal siap |
@@ -86,6 +87,21 @@ Setelah mengubah kode Python: `colcon build --symlink-install` (venv aktif), lal
 - menunggu broker edge Jetson bisa dihubungi (Jetson masih boot), dan
 - menunggu `gh01/agent/online` = `ready: true` sebelum setiap run (`agent_ready_timeout_s`, default
   180 s). Bila tidak siap, run **dibatalkan sebelum perintah pertama** sehingga tidak ada data rusak.
+
+## Masalah umum
+
+| Log `journalctl -u rice-vision` | Penyebab | Perbaikan |
+|---|---|---|
+| `can't open configuration file file:///home/<user>/cyclonedds-lan.xml` lalu `rmw handle is invalid` di semua node | berkas CycloneDDS tidak ada | jalankan ulang `install_autostart.sh` (memasang berkasnya), atau salin manual ke `~` |
+| `antarmuka eth0: belum siap` lalu `failed to create domain` | kabel myAGV belum tersambung / eth0 belum diberi IP 192.168.50.1 | sambungkan kabel dan buat koneksi statis (lihat di bawah). Dengan `RV_DDS_FALLBACK=1` layanan tetap jalan tanpa kabel |
+| `PERINGATAN: ... CYCLONEDDS_URI diabaikan` | fallback aktif | aman untuk P1/P1-EMU (tanpa myAGV). Untuk skenario misi, pastikan peringatan ini **tidak** muncul, atau set `RV_DDS_FALLBACK=0` |
+
+Koneksi kabel Jetson ↔ myAGV (sekali, statis, tetap aktif walau kabel dicabut lalu dipasang lagi):
+
+```bash
+sudo nmcli con add type ethernet ifname eth0 con-name lan-agv ipv4.method manual \
+     ipv4.addresses 192.168.50.1/24 ipv4.never-default yes connection.autoconnect yes
+```
 
 ## Catatan
 

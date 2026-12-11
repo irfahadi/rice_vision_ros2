@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- DDS hanya lewat kabel LAN Jetson<->myAGV (eth0), tidak ikut membanjiri Wi-Fi lokal.
+     Pasang di KEDUA mesin:  export CYCLONEDDS_URI=file://$HOME/cyclonedds-lan.xml
+     Ganti "eth0" dengan nama antarmuka kabel (cek: ip -br addr). -->
+<CycloneDDS xmlns="https://cdds.io/config">
+  <Domain id="any">
+    <General>
+      <Interfaces>
+        <NetworkInterface name="eth0" priority="default" multicast="default"/>
+      </Interfaces>
+      <AllowMulticast>spdp</AllowMulticast>
+    </General>
+    <Discovery>
+      <Peers>
+        <Peer address="192.168.50.1"/>
+        <Peer address="192.168.50.2"/>
+      </Peers>
+      <ParticipantIndex>auto</ParticipantIndex>
+      <MaxAutoParticipantIndex>32</MaxAutoParticipantIndex>
+    </Discovery>
+  </Domain>
+</CycloneDDS>

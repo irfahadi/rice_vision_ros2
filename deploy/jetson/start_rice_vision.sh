@@ -14,13 +14,35 @@ wait_for() {  # wait_for <deskripsi> <perintah...>
         sleep 1
     done
     log "$what: belum siap setelah ${RV_WAIT_MAX_S:-90} s, tetap lanjut"
+    return 1
 }
 
 if [ -n "${RV_EDGE_PORT:-}" ]; then
-    wait_for "broker edge 127.0.0.1:$RV_EDGE_PORT" bash -c "exec 3<>/dev/tcp/127.0.0.1/$RV_EDGE_PORT"
+    wait_for "broker edge 127.0.0.1:$RV_EDGE_PORT" bash -c "exec 3<>/dev/tcp/127.0.0.1/$RV_EDGE_PORT" || true
 fi
+IFACE_OK=true
 if [ -n "${RV_WAIT_IFACE:-}" ]; then
-    wait_for "antarmuka $RV_WAIT_IFACE" bash -c "ip -4 addr show $RV_WAIT_IFACE | grep -q inet"
+    wait_for "antarmuka $RV_WAIT_IFACE" bash -c "ip -4 addr show $RV_WAIT_IFACE | grep -q inet" || IFACE_OK=false
+fi
+
+# DDS: konfigurasi CycloneDDS mengikat ROS 2 ke kabel LAN myAGV (eth0). Bila berkasnya tidak ada atau
+# antarmukanya belum punya IP, semua node gagal ("failed to create domain"). Dengan RV_DDS_FALLBACK=1
+# (default) layanan tetap jalan memakai DDS bawaan (semua antarmuka) dan menulis peringatan.
+dds_fallback() {
+    if [ "${RV_DDS_FALLBACK:-1}" = "1" ]; then
+        log "PERINGATAN: $1 -> CYCLONEDDS_URI diabaikan, DDS lewat semua antarmuka (myAGV via kabel tidak terjamin)"
+        unset CYCLONEDDS_URI
+    else
+        log "$1 (RV_DDS_FALLBACK=0) -> berhenti"; exit 1
+    fi
+}
+if [ -n "${CYCLONEDDS_URI:-}" ]; then
+    cfg="${CYCLONEDDS_URI#file://}"
+    if [ ! -r "$cfg" ]; then
+        dds_fallback "berkas $cfg tidak ada"
+    elif [ -n "${RV_WAIT_IFACE:-}" ] && grep -q "name=\"$RV_WAIT_IFACE\"" "$cfg" && ! $IFACE_OK; then
+        dds_fallback "antarmuka $RV_WAIT_IFACE tanpa IPv4 (kabel myAGV belum tersambung?)"
+    fi
 fi
 
 for f in "/opt/ros/$ROS_DISTRO/setup.bash" "$RV_WS/install/setup.bash"; do

@@ -35,6 +35,12 @@ else
   echo "== /etc/default/rice-vision dibuat — periksa RV_WS, RV_VENV, RV_LAUNCH_ARGS"
 fi
 
+# 1b. konfigurasi CycloneDDS (DDS lewat kabel myAGV)
+if [ ! -e "$RUN_HOME/cyclonedds-lan.xml" ]; then
+  install -m 0644 -o "$RUN_USER" -g "$RUN_GROUP" "$HERE/cyclonedds-lan.xml" "$RUN_HOME/cyclonedds-lan.xml"
+  echo "== $RUN_HOME/cyclonedds-lan.xml dipasang (antarmuka eth0, peer 192.168.50.1/.2)"
+fi
+
 # 2. broker edge
 if command -v mosquitto >/dev/null; then
   install -m 0644 "$HERE/mosquitto-edge.conf" /etc/mosquitto/conf.d/edge.conf
