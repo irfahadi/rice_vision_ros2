@@ -96,6 +96,7 @@ class AgvMissionBridgeNode(Node):
         # goal pertama tiap misi membawa reset_origin=true (titik awal = posisi robot saat misi dimulai)
         self.declare_parameter('reset_origin_on_start', True)
         self.declare_parameter('bridge_battery', True)
+        self.declare_parameter('greenhouse_id', 'GH01')   # h_id wajib pada ABORT ke agent
         self.declare_parameter('log_dir', os.path.expanduser('~/expkit_logs'))
 
         map_file = str(self.get_parameter('area_map_file').value)
@@ -112,6 +113,7 @@ class AgvMissionBridgeNode(Node):
         self.home_after = bool(self.get_parameter('home_after_mission').value)
         self.reset_origin_on_start = bool(self.get_parameter('reset_origin_on_start').value)
         self.bridge_battery = bool(self.get_parameter('bridge_battery').value)
+        self.h_id = str(self.get_parameter('greenhouse_id').value or 'GH01')
         log_dir = str(self.get_parameter('log_dir').value)
         self._log_file = None
         if log_dir:
@@ -347,7 +349,7 @@ class AgvMissionBridgeNode(Node):
             self.home_requested = True  # jangan kembali otomatis; operator menangani
             if self.cmd_pub is not None:
                 cmd = RosMissionCommand()
-                cmd.m_id, cmd.h_id, cmd.cmd = self.m_id, '', 'ABORT'
+                cmd.m_id, cmd.h_id, cmd.cmd = self.m_id, self.h_id, 'ABORT'
                 cmd.trays, cmd.crit_lvl, cmd.ts = [], 1, int(self._now())
                 self.cmd_pub.publish(cmd)
             return
@@ -362,7 +364,9 @@ class AgvMissionBridgeNode(Node):
         except ValueError:
             return
         self.agv_state = hb
-        if self.bat_pub is not None and hb.get('bat_pct') is not None:
+        # bat_pct < 0 = baterai tidak diketahui (executor tanpa /battery_state). Jangan diteruskan:
+        # executor juga berlangganan /battery_state, dan -1 % terbaca sebagai baterai kritis.
+        if self.bat_pub is not None and hb.get('bat_pct') is not None and float(hb['bat_pct']) >= 0:
             b = BatteryState()
             b.percentage = float(hb['bat_pct']) / 100.0
             self.bat_pub.publish(b)

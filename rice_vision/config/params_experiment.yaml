@@ -24,7 +24,8 @@ collaboration_agent_node:
     timestamp_ms: true               # ts status/result dalam milidetik
     simulate_battery_drain: false    # baterai dari myAGV (/battery_state)
     status_interval_sec: 3.0
-    tray_inspection_interval_sec: 15.0
+    tray_inspection_interval_sec: 6.0  # durasi pindai per area; lengan mengayun ±20° (agv_executor scan_sweep_deg)
+    detection_grace_sec: 4.0           # tambahan tunggu bila belum ada deteksi sama sekali
 
 agv_mission_bridge_node:
   ros__parameters:
