@@ -1,0 +1,39 @@
+# Override parameter untuk eksperimen perangkat nyata (Tabel 4.8 naskah).
+# Dimuat SETELAH config/params.yaml oleh launch/experiment_mission.launch.py.
+# Topologi: mode 2-broker — Mosquitto EDGE berjalan di Jetson (127.0.0.1), Sink Node
+# FRDM-RW612 me-relay ke broker cloud. Agent TIDAK boleh tersambung ke broker cloud.
+
+camera_node:
+  ros__parameters:
+    sync_with_scanner: true          # frame hanya diproses saat lengan di pose pindai (/scan_phase)
+
+sink_bridge_node:
+  ros__parameters:
+    transport: "mqtt"
+    mqtt_broker: "127.0.0.1"         # broker EDGE (Jetson)
+    mqtt_client_id: "rice_vision_collab_agent"
+    publish_direct_cloud: false      # semua pesan WAJIB lewat Sink Node
+    command_topics_mode: "strict"    # hanya gh01/agent/mission/command
+    status_qos: 1                    # status ditahan broker edge saat Wi-Fi lokal putus
+    ready_topic: "gh01/agent/online" # retained {"ready":true} saat agent siap; laptop menunggu ini
+
+collaboration_agent_node:
+  ros__parameters:
+    auto_inspect: false              # inspeksi dipicu adapter myAGV setelah SCAN_READY
+    reject_when_busy: true           # REJECT_BUSY (skenario R3-DIFF)
+    timestamp_ms: true               # ts status/result dalam milidetik
+    simulate_battery_drain: false    # baterai dari myAGV (/battery_state)
+    status_interval_sec: 3.0
+    tray_inspection_interval_sec: 15.0
+
+agv_mission_bridge_node:
+  ros__parameters:
+    area_map_file: ""                # diisi launch: <share>/config/area_map.yaml
+    ack_timeout_s: 2.0
+    max_goal_retries: 3
+    max_speed_mps: 0.15
+    nav_timeout_s: 60.0
+    sweep_points: 1
+    home_after_mission: false        # robot tidak kembali; operator memindahkan ke titik awal tiap run
+    reset_origin_on_start: true      # goal pertama: x = 0 di posisi robot saat misi dimulai
+    bridge_battery: true

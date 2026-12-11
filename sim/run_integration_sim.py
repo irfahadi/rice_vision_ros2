@@ -195,7 +195,7 @@ def start_sink(host, port, log_path, procs):
         time.sleep(0.1)
         with open(log_path) as fh:
             txt = fh.read()
-        if txt.count('MQTT subscription successful') >= 5:
+        if txt.count('MQTT subscription successful') >= 5 or 'MQTT subscriptions active' in txt:
             return p
     raise RuntimeError('Sink Node sim tidak berhasil subscribe; lihat ' + log_path)
 

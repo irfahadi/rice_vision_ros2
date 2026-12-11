@@ -185,13 +185,18 @@ def evaluate_nodes(context, *args, **kwargs):
             executable='sink_bridge_node',
             name='sink_bridge_node',
             output='screen',
-            parameters=[{
-                'transport': 'mqtt',
-                'mqtt_broker': mqtt_broker,
-                'mqtt_port': mqtt_port,
-                'greenhouse_id': greenhouse_id,
-                'publish_direct_cloud': True,
-            }],
+            parameters=[
+                default_params,
+                {
+                    'transport': 'mqtt',
+                    'mqtt_broker': mqtt_broker,
+                    'mqtt_port': mqtt_port,
+                    'greenhouse_id': greenhouse_id,
+                    'publish_direct_cloud': True,
+                },
+                # Pastikan mqtt_broker dari argument launch selalu menang:
+                {'mqtt_broker': mqtt_broker, 'mqtt_port': mqtt_port, 'greenhouse_id': greenhouse_id},
+            ],
         )
     )
 

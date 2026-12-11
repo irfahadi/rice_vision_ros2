@@ -106,6 +106,19 @@ class SinkBridgeNode(Node):
         self.declare_parameter('topic_result', TOPIC_MISSION_RESULT)
         self.declare_parameter('greenhouse_id', 'GH01')
         self.declare_parameter('publish_direct_cloud', True)
+        # 'compat' = langgan semua kandidat topik command (perilaku lama, cocok mode 1 broker).
+        # 'strict' = hanya <topic_prefix><topic_command> (mis. gh01/agent/mission/command), sehingga
+        #            perintah HANYA diterima lewat Sink Node dan tidak tergandakan oleh langganan
+        #            yang tumpang tindih (Mosquitto 2.x mengirim satu salinan per langganan).
+        self.declare_parameter('command_topics_mode', 'compat')
+        # QoS MQTT untuk mission/status (kontrak lama: 0). Eksperimen memakai 1 agar status
+        # ditahan broker edge selama Wi-Fi lokal sink<->robot terputus.
+        self.declare_parameter('status_qos', 0)
+        # Sinyal kesiapan (retained) di broker yang sama: {"ready": true} bila MQTT tersambung DAN
+        # collaboration_agent_node sudah berlangganan perintah. Last Will = {"ready": false} sehingga
+        # laptop tahu bila Jetson mati. '' = nonaktif.
+        self.declare_parameter('ready_topic', '')
+        self.declare_parameter('robot_id', 'RB01')
 
         self.declare_parameter('serial_port', '/dev/ttyACM0')    # port hardware Sink Node RW612
         self.declare_parameter('serial_baudrate', 115200)
@@ -144,7 +157,15 @@ class SinkBridgeNode(Node):
             f'+/{cmd_leaf}',
             f'+/agent/{cmd_leaf}',
         ]
+        self.command_topics_mode = str(self.get_parameter('command_topics_mode').value).lower()
+        if self.command_topics_mode == 'strict':
+            candidates = [self.t_cmd]
         self.cmd_sub_topics = list(dict.fromkeys([t for t in candidates if t]))
+        self.status_qos = max(0, min(1, int(self.get_parameter('status_qos').value)))
+        self.ready_topic = str(self.get_parameter('ready_topic').value).strip()
+        self.robot_id = str(self.get_parameter('robot_id').value)
+        self._ready_sent = None
+        self._t_start = time.time()
 
         self.serial_port = str(self.get_parameter('serial_port').value)
         self.serial_baudrate = int(self.get_parameter('serial_baudrate').value)
@@ -190,6 +211,8 @@ class SinkBridgeNode(Node):
         # Inisialisasi Transport
         if self.transport == 'mqtt':
             self._init_mqtt()
+            if self.ready_topic:
+                self.create_timer(1.0, self._publish_ready)
         elif self.transport == 'serial':
             self._init_serial()
         else:
@@ -215,6 +238,9 @@ class SinkBridgeNode(Node):
             if self.mqtt_username:
                 self.mqtt_client.username_pw_set(self.mqtt_username, self.mqtt_password)
 
+            if self.ready_topic:
+                self.mqtt_client.will_set(
+                    self.ready_topic, self._ready_payload(False, 'bridge_offline'), qos=1, retain=True)
             self.mqtt_client.on_connect = self._on_mqtt_connect
             self.mqtt_client.on_disconnect = self._on_mqtt_disconnect
             self.mqtt_client.on_message = self._on_mqtt_message
@@ -238,9 +264,38 @@ class SinkBridgeNode(Node):
             for topic in self.cmd_sub_topics:
                 client.subscribe(topic, qos=1)
             self.get_logger().info(f'Subscribed ke topik command: {self.cmd_sub_topics}')
+            self._ready_sent = None   # terbitkan ulang status kesiapan setelah (re)connect
         else:
             self.is_connected = False
             self.get_logger().warn(f'Koneksi MQTT gagal dengan kode hasil: {rc}')
+
+    # ------------------------------------------------------------------
+    # Kesiapan agent (untuk autostart: laptop menunggu ready=true sebelum run)
+    # ------------------------------------------------------------------
+    def _agent_listening(self) -> bool:
+        pubs = [p for p in (self.cmd_pub, self.cmd_raw_pub) if p is not None]
+        try:
+            return any(p.get_subscription_count() > 0 for p in pubs)
+        except Exception:
+            return False
+
+    def _ready_payload(self, ready: bool, reason: str) -> str:
+        return json.dumps({'ready': ready, 'reason': reason, 'r_id': self.robot_id,
+                           'h_id': self.greenhouse_id, 'cmd_topic': self.t_cmd,
+                           'uptime_s': round(time.time() - self._t_start, 1),
+                           'ts': int(time.time() * 1000)}, separators=(',', ':'))
+
+    def _publish_ready(self):
+        if not (self.is_connected and self.mqtt_client is not None):
+            return
+        ready = self._agent_listening()
+        if ready == self._ready_sent:
+            return
+        reason = 'agent_listening' if ready else 'agent_not_subscribed'
+        self.mqtt_client.publish(self.ready_topic, self._ready_payload(ready, reason), qos=1, retain=True)
+        self._ready_sent = ready
+        log = self.get_logger().info if ready else self.get_logger().warn
+        log(f'READY={ready} ({reason}) -> {self.ready_topic}')
 
     def _on_mqtt_disconnect(self, client, userdata, rc):
         self.is_connected = False
@@ -386,7 +441,7 @@ class SinkBridgeNode(Node):
                         throttle_duration_sec=10.0)
                     return
                 # Publish ke topic agent (mis. gh01/agent/mission/status)
-                self.mqtt_client.publish(self.t_status, payload_bytes, qos=0)
+                self.mqtt_client.publish(self.t_status, payload_bytes, qos=self.status_qos)
 
                 # Jika direct cloud aktif, kirim juga ke topic cloud (mis. gh01/mission/status dan mission/status)
                 if self.publish_direct_cloud:
@@ -469,6 +524,9 @@ class SinkBridgeNode(Node):
         self._running = False
         if self.mqtt_client is not None:
             try:
+                if self.ready_topic and self.is_connected:
+                    self.mqtt_client.publish(self.ready_topic, self._ready_payload(False, 'shutdown'),
+                                             qos=1, retain=True).wait_for_publish(1.0)
                 self.mqtt_client.loop_stop()
                 self.mqtt_client.disconnect()
             except Exception:

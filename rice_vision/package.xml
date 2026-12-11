@@ -12,6 +12,7 @@
   <exec_depend>std_msgs</exec_depend>
   <exec_depend>rice_vision_interfaces</exec_depend>
   <exec_depend>python3-opencv</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
   <!-- cv_bridge SENGAJA tidak dipakai, lihat rice_vision/image_codec.py.
        cv_bridge adalah binary C++ yang dicompile melawan OpenCV/numpy
        versi tertentu, sering bentrok dengan opencv-python/numpy dari

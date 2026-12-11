@@ -45,6 +45,10 @@ CMD_STOP = 'STOP'
 CMD_PAUSE = 'PAUSE'
 CMD_RESUME = 'RESUME'
 CMD_ABORT = 'ABORT'
+# Probe komunikasi tanpa misi (skenario P1 naskah): agent tidak memulai misi dan robot
+# tidak bergerak; agent hanya menjawab satu status untuk m_id probe itu
+# (IDLE bila robot menganggur, REJECTED bila sedang menjalankan misi).
+CMD_PING = 'PING'
 
 # Status baku agen kolaborasi
 STATUS_IDLE = 'IDLE'
@@ -53,6 +57,8 @@ STATUS_COMPLETED = 'COMPLETED'
 STATUS_PAUSED = 'PAUSED'
 STATUS_ABORTED = 'ABORTED'
 STATUS_ERROR = 'ERROR'
+# Misi ditolak karena robot masih menjalankan misi lain (REJECT_BUSY, Tabel 4.5 naskah)
+STATUS_REJECTED = 'REJECTED'
 
 # Label klasifikasi bibit & anomali
 LABEL_BAGUS = 'BAGUS'
@@ -407,4 +413,9 @@ class MissionResult:
 def current_epoch_seconds() -> int:
     """Mengembalikan timestamp detik epoch saat ini."""
     return int(time.time())
+
+
+def current_epoch_millis() -> int:
+    """Mengembalikan timestamp milidetik epoch saat ini (dipakai saat pengukuran latensi)."""
+    return int(time.time() * 1000)
 

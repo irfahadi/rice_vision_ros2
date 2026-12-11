@@ -1,0 +1,24 @@
+[Unit]
+Description=rice_vision: Collaboration Agent + sink bridge + adapter myAGV (autostart eksperimen)
+Wants=network-online.target mosquitto.service
+After=network-online.target mosquitto.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=@USER@
+Group=@GROUP@
+SupplementaryGroups=video dialout
+Environment=HOME=@HOME@
+Environment=PYTHONUNBUFFERED=1
+# Mode daya tetap (panduan §7.3). Awalan "-+": jalan sebagai root, gagal tidak menghentikan layanan.
+ExecStartPre=-+/usr/sbin/nvpmodel -m 0
+ExecStartPre=-+/usr/bin/jetson_clocks
+ExecStart=/usr/local/bin/rice-vision-start /etc/default/rice-vision
+Restart=always
+RestartSec=5
+KillSignal=SIGINT
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

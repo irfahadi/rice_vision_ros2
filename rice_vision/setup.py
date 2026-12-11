@@ -37,6 +37,7 @@ setup(
             'viewer_node = rice_vision.viewer_node:main',
             'sink_bridge_node = rice_vision.sink_bridge_node:main',
             'collaboration_agent_node = rice_vision.collaboration_agent_node:main',
+            'agv_mission_bridge_node = rice_vision.agv_mission_bridge_node:main',
         ],
     },
 )
