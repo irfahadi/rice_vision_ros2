@@ -93,7 +93,7 @@ class SinkBridgeNode(Node):
 
         # ---- Parameter Transport & Koneksi ----
         self.declare_parameter('transport', 'mqtt')              # 'mqtt' atau 'serial'
-        self.declare_parameter('mqtt_broker', '168.110.214.70')  # Sink Node / Cloud MQTT Broker
+        self.declare_parameter('mqtt_broker', '10.126.28.1')     # Sink Node / Cloud MQTT Broker
         self.declare_parameter('mqtt_port', 1883)
         self.declare_parameter('mqtt_client_id', 'rice_vision_collab_agent')
         self.declare_parameter('mqtt_username', '')
