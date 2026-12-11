@@ -88,6 +88,18 @@ Setelah mengubah kode Python: `colcon build --symlink-install` (venv aktif), lal
 - menunggu `gh01/agent/online` = `ready: true` sebelum setiap run (`agent_ready_timeout_s`, default
   180 s). Bila tidak siap, run **dibatalkan sebelum perintah pertama** sehingga tidak ada data rusak.
 
+## Perbarui kode di Jetson (satu perintah)
+
+Setelah kode baru disalin ke `~/ros2_ws/src/rice_vision_ros2`:
+
+```bash
+bash ~/ros2_ws/src/rice_vision_ros2/deploy/jetson/perbarui.sh          # robot nyata
+bash ~/ros2_ws/src/rice_vision_ros2/deploy/jetson/perbarui.sh --sim    # P2-SIM
+```
+
+Script ini menjalankan build, memasang ulang skrip autostart (termasuk fallback DDS), mengatur `agv_sim`,
+me-restart service, lalu menunggu sinyal siap.
+
 ## Uji P2 tanpa myAGV/myCobot (P2-SIM)
 
 Executor misi yang asli (`agv_executor_node`, paket `mycobot_280_pi_scanner`) dijalankan di Jetson dengan
